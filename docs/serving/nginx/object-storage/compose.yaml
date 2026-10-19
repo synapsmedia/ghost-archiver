@@ -1,0 +1,22 @@
+# Archives from a public bucket, with a local cache of at most
+# ARCHIVE_CACHE_MAX_SIZE. Example values are for Backblaze B2's download URL;
+# for an S3-style URL such as https://<bucket>.s3.<region>.amazonaws.com,
+# leave ARCHIVE_STORAGE_PATH empty.
+services:
+  archives:
+    image: nginx:1.30.5-alpine
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    environment:
+      ARCHIVE_STORAGE_URL: https://f003.backblazeb2.com
+      ARCHIVE_STORAGE_PATH: /file/my-archives-bucket
+      ARCHIVE_CACHE_MAX_SIZE: 10g
+      # Docker's DNS; outside Docker, use your resolver (e.g. 1.1.1.1).
+      ARCHIVE_RESOLVER: 127.0.0.11
+    volumes:
+      - ./templates:/etc/nginx/templates:ro
+      - cache:/var/cache/nginx
+
+volumes:
+  cache:

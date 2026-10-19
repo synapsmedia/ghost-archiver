@@ -1,0 +1,59 @@
+# Serves archives straight from S3-compatible object storage (Backblaze B2,
+# Cloudflare R2, Amazon S3, ...), one folder per archive, with a bounded local
+# cache. The official nginx image fills in ${...} from the environment.
+#
+# Which archive: the X-Archive request header (a CDN can set it per site),
+# else the host name. With ARCHIVE_STORAGE_PATH=/file/my-bucket, a request for
+# example.com/about/ is fetched from <storage>/file/my-bucket/example.com/about/index.html.
+
+proxy_cache_path /var/cache/nginx/archives levels=1:2 keys_zone=archives:20m
+                 max_size=${ARCHIVE_CACHE_MAX_SIZE} inactive=30d use_temp_path=off;
+
+map $http_x_archive $archive {
+    ""      $host;
+    default $http_x_archive;
+}
+
+# Object storage has no folders: /about/ is about/index.html.
+map $uri $object {
+    ~^(.*/)$ $1index.html;
+    default  $uri;
+}
+
+server {
+    listen 8080;
+    resolver ${ARCHIVE_RESOLVER} valid=300s;
+    absolute_redirect off;
+    server_tokens off;
+
+    if ($archive !~ "^[a-z0-9][a-z0-9.-]*$") { return 404; }
+    if ($archive ~ "\.\.") { return 404; }
+
+    # Rule files for other hosts (Netlify, Cloudflare Pages) stay private.
+    location ~ "^/_(redirects|headers)$" { return 404; }
+
+    # Ghost's URLs end in a slash, files have an extension: /about → /about/.
+    location ~ "^(?<noslash>.*/[^/.]+)$" { return 301 $noslash/$is_args$args; }
+
+    location / {
+        include /etc/nginx/conf.d/archive-proxy.inc;
+    }
+
+    # Feeds are stored as rss/index.html.
+    location ~ "/rss/$" {
+        include /etc/nginx/conf.d/archive-proxy.inc;
+        proxy_hide_header Content-Type;
+        add_header Content-Type "application/rss+xml; charset=utf-8" always;
+    }
+
+    # Missing files (404 from B2, 403 from buckets that don't allow listing):
+    # the archive's own 404.html, with a 404 status.
+    location @missing {
+        proxy_pass ${ARCHIVE_STORAGE_URL}${ARCHIVE_STORAGE_PATH}/$archive/404.html;
+        proxy_set_header Host $proxy_host;
+        proxy_ssl_server_name on;
+        proxy_cache archives;
+        proxy_cache_key "$archive/404.html";
+        proxy_cache_valid 200 1d;
+    }
+}

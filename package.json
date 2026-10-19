@@ -1,0 +1,51 @@
+{
+  "name": "ghost-archiver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turn a Ghost site into a static, read-only website that needs no server, no database and no Ghost.",
+  "license": "MIT",
+  "author": "Synaps Media",
+  "homepage": "https://github.com/synapsmedia/ghost-archiver",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/synapsmedia/ghost-archiver.git"
+  },
+  "bugs": {
+    "url": "https://github.com/synapsmedia/ghost-archiver/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.21.0"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "start": "node dist/cli.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write . && eslint --fix .",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:all": "vitest run",
+    "test:watch": "vitest --project unit"
+  },
+  "dependencies": {
+    "cheerio": "1.2.0",
+    "fflate": "0.8.3",
+    "pagefind": "1.5.2",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.0",
+    "eslint": "10.11.0",
+    "globals": "17.12.0",
+    "prettier": "3.9.9",
+    "testcontainers": "12.2.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.71.0",
+    "vitest": "5.0.3"
+  }
+}

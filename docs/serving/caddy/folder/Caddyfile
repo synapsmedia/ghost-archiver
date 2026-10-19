@@ -1,0 +1,30 @@
+# Serves one archive from a folder. For several, mount a folder of archives at
+# /srv/archives and use `root * /srv/archives/{host}` instead (one folder per
+# host name); see ../object-storage/Caddyfile for picking the archive from an
+# X-Archive header instead.
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	root * /srv/archive
+
+	# Rule files for other hosts (Netlify, Cloudflare Pages) stay private.
+	@private path /_redirects /_headers
+	respond @private 404
+
+	# Feeds are stored as rss/index.html.
+	@feed path */rss/
+	header @feed >Content-Type "application/rss+xml; charset=utf-8"
+
+	# file_server also redirects /about to /about/ and serves about/index.html.
+	file_server
+
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server {
+			status 404
+		}
+	}
+}

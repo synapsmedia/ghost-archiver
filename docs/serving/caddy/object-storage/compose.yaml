@@ -1,0 +1,14 @@
+# Archives from a public bucket. Example values are for Backblaze B2's
+# download URL; for an S3-style URL such as https://<bucket>.s3.<region>.amazonaws.com,
+# leave ARCHIVE_STORAGE_PATH empty.
+services:
+  archives:
+    image: caddy:2.11.4-alpine
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    environment:
+      ARCHIVE_STORAGE_URL: https://f003.backblazeb2.com
+      ARCHIVE_STORAGE_PATH: /file/my-archives-bucket
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro

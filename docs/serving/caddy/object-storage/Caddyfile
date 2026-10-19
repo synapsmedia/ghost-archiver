@@ -1,0 +1,61 @@
+# Serves archives straight from S3-compatible object storage (Backblaze B2,
+# Cloudflare R2, Amazon S3, ...), one folder per archive, no local copies.
+# Put a CDN in front: it's the cache.
+#
+# Which archive: the X-Archive request header (a CDN can set it per site),
+# else the host name. With ARCHIVE_STORAGE_PATH=/file/my-bucket, a request for
+# example.com/about/ is fetched from <storage>/file/my-bucket/example.com/about/index.html.
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	# One route, so everything runs in the order written here.
+	route {
+		map {http.request.header.X-Archive} {archive} {
+			"" {host}
+			default {http.request.header.X-Archive}
+		}
+		@unknown not vars_regexp {archive} ^[a-z0-9][a-z0-9.-]*$
+		respond @unknown 404
+		@parent vars_regexp {archive} \.\.
+		respond @parent 404
+
+		# Rule files for other hosts (Netlify, Cloudflare Pages) stay private.
+		@private path /_redirects /_headers
+		respond @private 404
+
+		# Ghost's URLs end in a slash, files have an extension: /about → /about/.
+		@noSlash path_regexp noSlash ^(.*/[^/.]+)$
+		redir @noSlash {re.noSlash.1}/{?query} 301
+
+		# Feeds are stored as rss/index.html.
+		@feed path */rss/
+		header @feed >Content-Type "application/rss+xml; charset=utf-8"
+
+		# Object storage has no folders: /about/ is about/index.html.
+		@folder path */
+		rewrite @folder {$ARCHIVE_STORAGE_PATH:}/{archive}{path}index.html
+		@file not path */
+		rewrite @file {$ARCHIVE_STORAGE_PATH:}/{archive}{path}
+
+		reverse_proxy {$ARCHIVE_STORAGE_URL} {
+			header_up Host {upstream_hostport}
+			header_down -Server
+
+			# Missing files: 404 from B2, 403 from buckets that don't allow listing.
+			@missing status 403 404
+			handle_response @missing {
+				rewrite * {$ARCHIVE_STORAGE_PATH:}/{archive}/404.html
+				reverse_proxy {$ARCHIVE_STORAGE_URL} {
+					header_up Host {upstream_hostport}
+					header_down -Server
+					handle_response {
+						copy_response 404
+					}
+				}
+			}
+		}
+	}
+}

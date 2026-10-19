@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+out
+.git
+.github
+.env
+test
+docs
+*.md
