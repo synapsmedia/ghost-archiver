@@ -14,7 +14,7 @@ cleanup() {
   docker logs "$NAME-ghost" 2>&1 | tail -n 20 || true
   docker rm -f "$NAME-ghost" >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
-  rm -rf "$OUT"
+  rm -rf "$OUT" "$OUT.result" || true
 }
 trap cleanup EXIT
 
@@ -37,9 +37,9 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 
-chmod 0777 "$OUT"
 set +e
-docker run --rm --network "$NETWORK" -v "$OUT:/out" "$IMAGE" \
+# As the calling user, like the README says, so the files are ours to clean up.
+docker run --rm --network "$NETWORK" --user "$(id -u):$(id -g)" -v "$OUT:/out" "$IMAGE" \
   --site-url https://smoke.example/ --ghost-url "http://$NAME-ghost:2368" --log-format json \
   >"$OUT.result"
 status=$?
