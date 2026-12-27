@@ -15,7 +15,10 @@ concurrency:
 jobs:
   checks:
     name: lint · typecheck · test · build
-    runs-on: ubuntu-latest
+    # Ubicloud runners (x64 Linux in Germany, about a fifth of GitHub's per-minute price).
+    # This job uses no secrets, so it may run outside GitHub. To move it, set the
+    # repository variable CI_RUNNER, e.g. to ubuntu-latest if Ubicloud is down.
+    runs-on: ${{ vars.CI_RUNNER || 'ubicloud-standard-2' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
