@@ -3,7 +3,7 @@
 # leave ARCHIVE_STORAGE_PATH empty.
 services:
   archives:
-    image: caddy:2.11.4-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     ports:
       - '8080:8080'
