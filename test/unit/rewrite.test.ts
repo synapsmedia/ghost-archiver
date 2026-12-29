@@ -147,11 +147,10 @@ describe('processHtml', () => {
     expect(html).toContain('content="https://example.com/_archive/external/cdn.example.net/cover.jpg"');
   });
 
-  it('marks the article for search and adds the search script', async () => {
+  it("replaces Ghost search with the archive's own", async () => {
     const { html } = await run();
-    expect(html).toContain('<article data-pagefind-body="">');
-    expect(html).toContain('<aside class="related" data-pagefind-ignore="">');
-    expect(html).toContain('<script defer="" src="../_archive/search.js" data-base-url="/"></script>');
+    expect(html).not.toContain('sodo-search');
+    expect(html).toContain('<script type="module" src="../_archive/search.js"></script>');
   });
 
   it('uses root-relative links for the 404 page', async () => {
@@ -160,24 +159,6 @@ describe('processHtml', () => {
     expect(html).toContain('src="/content/images/a.jpg"');
     expect(html).toContain('url(/content/images/bg.jpg)');
     expect(html).toContain('src="/_archive/search.js"');
-  });
-});
-
-describe('search marking', () => {
-  const bare = '<html><body><main><h1>Pricing</h1><p>Plans.</p></main></body></html>';
-  const mark = (isEntry: boolean) =>
-    processHtml(bare, {
-      site,
-      url: new URL('https://example.com/pricing/'),
-      archivePath: 'pricing/',
-      localize,
-      onPage: () => {},
-      isEntry,
-    });
-
-  it('indexes posts and pages even when the theme has no body classes', async () => {
-    expect((await mark(true)).html).toContain('<main data-pagefind-body="">');
-    expect((await mark(false)).html).not.toContain('data-pagefind-body');
   });
 });
 

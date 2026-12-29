@@ -5,7 +5,7 @@ import type { Redirect } from './redirects.js';
 
 export const MANIFEST_PATH = '_archive/manifest.json';
 /** Bumped when the archive layout or this manifest changes incompatibly. */
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 export interface Warning {
   message: string;

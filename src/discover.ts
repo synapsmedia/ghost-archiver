@@ -8,13 +8,11 @@ export interface Sitemaps {
   files: URL[];
   /** Every page URL they list. */
   pages: URL[];
-  /** Posts and pages only, from Ghost's `sitemap-posts.xml` and `sitemap-pages.xml`. */
-  entries: URL[];
 }
 
 /** Reads Ghost's sitemap index and the sitemaps it lists. */
 export async function readSitemaps(site: Site, fetcher: Fetcher, log: Logger): Promise<Sitemaps> {
-  const result: Sitemaps = { files: [], pages: [], entries: [] };
+  const result: Sitemaps = { files: [], pages: [] };
   const index = site.urlFor('sitemap.xml');
   const xml = await fetchText(index, fetcher);
   if (xml === null) {
@@ -27,7 +25,7 @@ export async function readSitemaps(site: Site, fetcher: Fetcher, log: Logger): P
   const children = $('sitemap > loc')
     .map((_, el) => $(el).text().trim())
     .get();
-  const documents: { xml: string; entries: boolean }[] = children.length ? [] : [{ xml, entries: false }];
+  const documents = children.length ? [] : [xml];
   for (const loc of children) {
     const url = site.resolve(loc, index);
     if (!url) continue;
@@ -37,15 +35,13 @@ export async function readSitemaps(site: Site, fetcher: Fetcher, log: Logger): P
       continue;
     }
     result.files.push(url);
-    documents.push({ xml: child, entries: /sitemap-(posts|pages)\.xml$/.test(url.pathname) });
+    documents.push(child);
   }
   for (const doc of documents) {
-    const $doc = cheerio.load(doc.xml, { xml: true });
+    const $doc = cheerio.load(doc, { xml: true });
     $doc('url > loc').each((_, el) => {
       const url = site.resolve($doc(el).text().trim(), index);
-      if (!url || !site.isInternal(url)) return;
-      result.pages.push(url);
-      if (doc.entries) result.entries.push(url);
+      if (url && site.isInternal(url)) result.pages.push(url);
     });
   }
   // Ghost's sitemaps reference an XSL stylesheet for browsers.
@@ -56,6 +52,13 @@ export async function readSitemaps(site: Site, fetcher: Fetcher, log: Logger): P
 }
 
 export type ContentResource = 'posts' | 'pages' | 'tags' | 'authors';
+
+/** The Content API's address, ending in a slash: the one the site's pages name, or Ghost's usual one. */
+export function contentApiBase(site: Site, apiUrl?: string): URL {
+  const base = new URL(apiUrl ?? 'ghost/api/content/', site.url);
+  if (!base.pathname.endsWith('/')) base.pathname += '/';
+  return base;
+}
 
 /** Public URLs of everything Ghost's Content API says should exist, by resource. */
 export type ExpectedContent = Record<ContentResource, URL[]>;
@@ -70,8 +73,7 @@ export async function readContentApi(
   fetcher: Fetcher,
   { key, apiUrl }: { key: string; apiUrl?: string },
 ): Promise<ExpectedContent> {
-  const base = new URL(apiUrl ?? 'ghost/api/content/', site.url);
-  if (!base.pathname.endsWith('/')) base.pathname += '/';
+  const base = contentApiBase(site, apiUrl);
   const expected: ExpectedContent = { posts: [], pages: [], tags: [], authors: [] };
 
   for (const resource of Object.keys(expected) as ContentResource[]) {

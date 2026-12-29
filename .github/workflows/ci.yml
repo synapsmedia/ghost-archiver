@@ -40,6 +40,10 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # The search tests use an archive's search in a real browser.
+      - name: Browser
+        run: npx playwright install --with-deps --only-shell chromium
+
       # Boots a real Ghost in Docker, seeds it and archives it.
       - name: Integration tests
         run: npm run test:integration

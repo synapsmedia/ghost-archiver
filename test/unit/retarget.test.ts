@@ -61,12 +61,6 @@ describe('basePathRewriter', () => {
     );
   });
 
-  it("updates the search script's base URL on every page, and nothing else there", () => {
-    expect(move('post/index.html', '<script data-base-url="/blog/"></script><a href="/blog/x">')).toBe(
-      '<script data-base-url="/"></script><a href="/blog/x">',
-    );
-  });
-
   it('does not mistake protocol-relative URLs for root-relative paths', () => {
     const toBlog = basePathRewriter('/', '/blog/');
     expect(toBlog('404.html', '<a href="/about/"><img src="//cdn.example/x.png">')).toBe(
@@ -83,7 +77,7 @@ describe('isRetargetable', () => {
       ),
     ).toBe(true);
     expect(
-      ['content/images/a.jpg', '_archive/pagefind/x.json', '_archive/external/cdn/a.css'].some(
+      ['content/images/a.jpg', '_archive/search/index/x.json', '_archive/external/cdn/a.css'].some(
         isRetargetable,
       ),
     ).toBe(false);

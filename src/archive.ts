@@ -3,7 +3,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Assets } from './assets.js';
 import { COMMENTS_DIR, CommentsCapture, REPLAY_SCRIPT_PATH } from './comments.js';
-import { readContentApi, readSitemaps, type ContentResource, type ExpectedContent } from './discover.js';
+import {
+  contentApiBase,
+  readContentApi,
+  readSitemaps,
+  type ContentResource,
+  type ExpectedContent,
+} from './discover.js';
 import { Fetcher } from './fetcher.js';
 import { readGatedContent, type GatedEntry } from './gated.js';
 import { adminGet } from './admin-api.js';
@@ -93,14 +99,13 @@ export async function archive(options: ArchiveOptions, log: Logger = silentLogge
   /** Posts with Ghost's comments, and the page each was found on. */
   const commentPosts = new Map<string, string>();
   const commentCountIds = new Set<string>();
-  /** Archive paths of posts and pages, which go into the search index. */
-  const entries = new Set<ArchivePath>();
 
   /** Members-only and paid posts and pages, with their full content (`--include-gated-content`). */
   let gated = new Map<ArchivePath, GatedEntry>();
   const deferred: ArchivePath[] = [];
   let gatedPhase = false;
-  let fullContentInserted = 0;
+  /** The gated ones whose page got the full content. */
+  const fullContent = new Map<ArchivePath, GatedEntry>();
   let commentsTemplate: CommentsTemplate | undefined;
 
   const inject = options.injection ? compileInjection(options.injection) : null;
@@ -158,7 +163,6 @@ export async function archive(options: ArchiveOptions, log: Logger = silentLogge
       site,
       url,
       archivePath: key,
-      isEntry: entries.has(key),
       comments: options.comments,
       ...(gated.has(key) ? { gated: gated.get(key)! } : {}),
       ...(commentsTemplate ? { commentsTemplate } : {}),
@@ -176,7 +180,7 @@ export async function archive(options: ArchiveOptions, log: Logger = silentLogge
     for (const id of result.info.commentCountIds) commentCountIds.add(id);
     if (key === '') home = result.info;
     commentsTemplate ??= result.info.commentsTemplate;
-    if (result.info.fullContent === 'inserted') fullContentInserted++;
+    if (result.info.fullContent === 'inserted') fullContent.set(key, gated.get(key)!);
     if (result.info.fullContent === 'not-found') {
       warn('full content not inserted; the teaser is kept', {
         url: url.href,
@@ -234,9 +238,6 @@ export async function archive(options: ArchiveOptions, log: Logger = silentLogge
       ...(home?.contentApiUrl ? { contentApiUrl: home.contentApiUrl } : {}),
     });
     log.info('gated content', { entries: gated.size });
-  }
-  for (const url of expected ? [...expected.posts, ...expected.pages] : sitemaps.entries) {
-    entries.add(pagePath(site.relPath(url)));
   }
   for (const url of sitemaps.pages) enqueue(url);
   for (const urls of Object.values(expected ?? {})) urls.forEach(enqueue);
@@ -331,8 +332,24 @@ export async function archive(options: ArchiveOptions, log: Logger = silentLogge
         })
       : 0;
 
-  // 8. Search.
-  const search = await buildSearch(output);
+  // 8. Search, which needs the Content API.
+  let searchPages = 0;
+  if (expected && contentApiKey) {
+    const search = await buildSearch(site, fetcher, output, {
+      contentApiUrl: contentApiBase(site, home?.contentApiUrl),
+      contentApiKey,
+      isArchived: (page) => pages.get(page) === 'archived' || pages.get(page) === 'redirect',
+      fullContent,
+      localizeImage: (image, page) => {
+        referrers.add(image, page.href);
+        return assets.localize(image);
+      },
+    });
+    searchPages = search.pages;
+    log.info('search index', { pages: searchPages });
+  } else {
+    warn("no search: the index is built from the Content API, which couldn't be read");
+  }
 
   // 9. Moving absolute URLs to where the archive will be served.
   const targetUrl = options.targetUrl ? new Site(options.targetUrl, options.targetUrl).url : site.url;
@@ -380,8 +397,8 @@ export async function archive(options: ArchiveOptions, log: Logger = silentLogge
       assets: assets.stats.internal,
       externalAssets: assets.stats.external,
       failedAssets: assets.stats.failed,
-      searchPages: search.pages,
-      fullContent: fullContentInserted,
+      searchPages,
+      fullContent: fullContent.size,
       themeFiles,
       uploads: assets.stats.uploadsFromDisk + assets.stats.uploadsDownloaded + allUploads,
       uploadsFromContentDir: assets.stats.uploadsFromDisk + allUploads,

@@ -59,18 +59,6 @@ export class Output {
     this.files.set(file, { path: file, size, contentType });
   }
 
-  /** Records files written by another tool (Pagefind) under `dir`. */
-  async adopt(dir: ArchivePath, contentTypeFor: (file: string) => string): Promise<void> {
-    const root = this.resolve(dir);
-    for (const entry of await fs.readdir(root, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      const absolute = path.join(entry.parentPath, entry.name);
-      const rel = path.relative(this.dir, absolute).split(path.sep).map(encodeURIComponent).join('/');
-      const { size } = await fs.stat(absolute);
-      this.files.set(rel, { path: rel, size, contentType: contentTypeFor(entry.name) });
-    }
-  }
-
   async sha256(file: ArchivePath): Promise<string> {
     const hash = createHash('sha256');
     await pipeline(createReadStream(this.resolve(file)), hash);
