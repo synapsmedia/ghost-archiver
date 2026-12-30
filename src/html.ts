@@ -157,7 +157,7 @@ export async function processHtml(
     const force = comments && $(el).is('script[data-ghost-comments]');
     tasks.push(
       options.localize(target, force ? { force } : undefined).then((archived) => {
-        if (archived !== null) $(el).attr(attr, href(archived) + suffix(site, target));
+        if (archived !== null) $(el).attr(attr, href(archived) + site.hrefSuffix(target));
       }),
     );
   };
@@ -232,7 +232,7 @@ export async function processHtml(
     const style = $(el).attr('style')!;
     if (!/url\(/i.test(style)) return;
     tasks.push(
-      rewriteCss(style, url, cssFrom, site.resolve.bind(site), options.localize).then((css) => {
+      rewriteCss(style, url, cssFrom, site, options.localize).then((css) => {
         $(el).attr('style', rootify(css));
       }),
     );
@@ -241,7 +241,7 @@ export async function processHtml(
     const style = $(el).html() ?? '';
     if (!/url\(|@import/i.test(style)) return;
     tasks.push(
-      rewriteCss(style, url, cssFrom, site.resolve.bind(site), options.localize).then((css) => {
+      rewriteCss(style, url, cssFrom, site, options.localize).then((css) => {
         $(el).text(rootify(css));
       }),
     );
@@ -371,13 +371,8 @@ async function rewriteSrcset(
       const target = src ? resolve(src) : null;
       const archived = target ? await localize(target) : null;
       if (!target || archived === null) return candidate;
-      return [href(archived) + suffix(site, target), ...descriptor].join(' ');
+      return [href(archived) + site.hrefSuffix(target), ...descriptor].join(' ');
     }),
   );
   return rewritten.join(', ');
-}
-
-/** Internal file URLs keep their query string (Ghost's `?v=` cache busters) and fragment. */
-function suffix(site: Site, url: URL): string {
-  return (site.isInternal(url) ? url.search : '') + url.hash;
 }

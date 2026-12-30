@@ -68,6 +68,11 @@ export class Site {
     return sameOrigin && (url.pathname + '/').startsWith(this.basePath);
   }
 
+  /** What a rewritten reference to a file keeps: the fragment, and for the site's own files the query string (Ghost's `?v=` cache busters). */
+  hrefSuffix(url: URL): string {
+    return (this.isInternal(url) ? url.search : '') + url.hash;
+  }
+
   toPublic(url: URL): URL {
     if (url.origin === this.url.origin) return url;
     if (url.origin === this.upstream.origin || this.isPublicHost(url))
