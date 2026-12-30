@@ -158,13 +158,7 @@ export class Assets {
       };
       const rewritten =
         fetched.kind === 'css'
-          ? await rewriteCss(
-              fetched.text,
-              fetched.base,
-              fetched.archivePath,
-              (href, base) => this.site.resolve(href, base),
-              localize,
-            )
+          ? await rewriteCss(fetched.text, fetched.base, fetched.archivePath, this.site, localize)
           : await rewriteMarkdown(fetched.text, from, this.site, localize);
       await this.output.write(fetched.archivePath, rewritten, fetched.contentType.split(';')[0]!.trim());
     }

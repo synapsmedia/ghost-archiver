@@ -1,4 +1,4 @@
-import { relativeHref, type ArchivePath } from './site.js';
+import { relativeHref, type ArchivePath, type Site } from './site.js';
 
 /**
  * Returns where an asset ended up in the archive, or null to leave the
@@ -14,23 +14,25 @@ const IMPORT_PATTERN = /@import\s+(['"])([^'"]+)\1/gi;
  * Rewrites `url(...)` and `@import "..."` references in a stylesheet (or a
  * `style` attribute) so they point at the archived copies. `baseUrl` is the
  * URL the CSS was loaded from; `from` is where the CSS (or the page holding
- * the inline style) lives in the archive.
+ * the inline style) lives in the archive. The references keep the same query
+ * string as links in the HTML: a file preloaded there under another URL is
+ * fetched twice, and too late for a `font-display: optional` font.
  */
 export async function rewriteCss(
   css: string,
   baseUrl: URL,
   from: ArchivePath,
-  resolve: (href: string, base: URL) => URL | null,
+  site: Site,
   localize: LocalizeAsset,
 ): Promise<string> {
   const refs = new Map<string, Promise<string | null>>();
   const lookup = (href: string): Promise<string | null> => {
     let pending = refs.get(href);
     if (!pending) {
-      const url = resolve(href, baseUrl);
+      const url = site.resolve(href, baseUrl);
       pending = url
         ? localize(url).then((archived) =>
-            archived === null ? null : relativeHref(from, archived) + url.hash,
+            archived === null ? null : relativeHref(from, archived) + site.hrefSuffix(url),
           )
         : Promise.resolve(null);
       refs.set(href, pending);

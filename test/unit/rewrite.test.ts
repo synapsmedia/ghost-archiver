@@ -17,7 +17,7 @@ describe('rewriteCss', () => {
       css,
       new URL('https://example.com/assets/built/screen.css'),
       'assets/built/screen.css',
-      (href, base) => site.resolve(href, base),
+      site,
       localize,
     );
     expect(result).toContain('@import "base.css"');
@@ -25,12 +25,25 @@ describe('rewriteCss', () => {
     expect(result).toContain('url(data:font/woff2;base64,AA)');
   });
 
+  // A preloaded font is only used when the link and the stylesheet name the same URL.
+  it("keeps the query string of the site's own files, like links do", async () => {
+    const result = await rewriteCss(
+      "@font-face { src: url(/assets/fonts/inter.woff2?v=abc)format('woff2') } a { mask: url('/assets/icons.svg?v=1#star') }",
+      new URL('https://example.com/post/'),
+      'post/index.html',
+      site,
+      localize,
+    );
+    expect(result).toContain('url(../assets/fonts/inter.woff2?v=abc)');
+    expect(result).toContain("url('../assets/icons.svg?v=1#star')");
+  });
+
   it('points external files at their archived copy', async () => {
     const result = await rewriteCss(
       'a { background: url(https://cdn.example.net/x/bg.png?v=1) }',
       new URL('https://example.com/post/'),
       'post/',
-      (href, base) => site.resolve(href, base),
+      site,
       localize,
     );
     expect(result).toMatch(/url\(\.\.\/_archive\/external\/cdn\.example\.net\/x\/bg-[0-9a-f]{8}\.png\)/);
