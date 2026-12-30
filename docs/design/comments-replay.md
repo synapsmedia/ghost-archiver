@@ -106,7 +106,3 @@ Removal requests (for example a GDPR erasure request) need no re-crawl. Delete t
 
 - comments-ui only loads its comments when the comments section scrolls into view. That's Ghost's own behaviour, and the replay keeps it.
 - Comments made in the same second sort the same way in every order, because Ghost stores `created_at` to the second. The archive matches what Ghost returned.
-
-## Open questions
-
-- Which comments-ui versions are currently live across Synaps Media and Magic Pages sites. Each one should be checked once against the read-only selectors.

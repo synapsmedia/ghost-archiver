@@ -2,26 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { basePathRewriter, isRetargetable, urlRewriter } from '../../src/retarget.js';
 
 const live = new URL('https://example.com/');
-const service = new URL('https://example.synaps.media/');
+const service = new URL('https://example.archive.host/');
 
 describe('urlRewriter', () => {
   const rewrite = urlRewriter(live, service);
 
   it('rewrites every spelling of the site address', () => {
     expect(rewrite('<link rel="canonical" href="https://example.com/post/">')).toBe(
-      '<link rel="canonical" href="https://example.synaps.media/post/">',
+      '<link rel="canonical" href="https://example.archive.host/post/">',
     );
     expect(rewrite('{"url":"https:\\/\\/example.com\\/post\\/"}')).toBe(
-      '{"url":"https:\\/\\/example.synaps.media\\/post\\/"}',
+      '{"url":"https:\\/\\/example.archive.host\\/post\\/"}',
     );
     expect(rewrite('https://x.com/share?url=https%3A%2F%2Fexample.com%2Fpost%2F')).toBe(
-      'https://x.com/share?url=https%3A%2F%2Fexample.synaps.media%2Fpost%2F',
+      'https://x.com/share?url=https%3A%2F%2Fexample.archive.host%2Fpost%2F',
     );
     expect(rewrite('<?xml-stylesheet type="text/xsl" href="//example.com/sitemap.xsl"?>')).toBe(
-      '<?xml-stylesheet type="text/xsl" href="//example.synaps.media/sitemap.xsl"?>',
+      '<?xml-stylesheet type="text/xsl" href="//example.archive.host/sitemap.xsl"?>',
     );
     expect(rewrite('Sitemap: http://example.com/sitemap.xml')).toBe(
-      'Sitemap: https://example.synaps.media/sitemap.xml',
+      'Sitemap: https://example.archive.host/sitemap.xml',
     );
   });
 
@@ -38,7 +38,7 @@ describe('urlRewriter', () => {
   it('moves a subdirectory site to the root of another domain', () => {
     const fromBlog = urlRewriter(new URL('https://example.com/blog/'), service);
     expect(fromBlog('https://example.com/blog/post/ and https://example.com/blog')).toBe(
-      'https://example.synaps.media/post/ and https://example.synaps.media',
+      'https://example.archive.host/post/ and https://example.archive.host',
     );
     expect(fromBlog('https://example.com/blogger/ https://example.com/shop/')).toBe(
       'https://example.com/blogger/ https://example.com/shop/',
