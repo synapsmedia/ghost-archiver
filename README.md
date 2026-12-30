@@ -98,6 +98,14 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/archive:/out" -e ADMIN_API_K
 
 If a theme renders its paywall in a way the archiver doesn't recognize, that post keeps its teaser and the manifest has a warning naming it.
 
+### Search
+
+The archive gets its own full-text search, opened by the theme's search buttons (`[data-ghost-search]`) and Cmd/Ctrl+K. [`@synapsmedia/ghost-pagefind-indexer`](https://github.com/synapsmedia/ghost-pagefind-indexer) builds a [Pagefind](https://pagefind.app) index from the Content API, and [`@synapsmedia/search`](https://github.com/synapsmedia/synapsmedia-search) is the dialog. Both the index and the dialog are part of the archive, so search needs no other server and works at any address.
+
+- Members-only and paid posts are found by their title, excerpt and teaser. With `--include-gated-content`, search covers their full text as well.
+- Comments aren't searched.
+- Without a readable Content API there is no search, and the manifest has a warning.
+
 ### Serving from another address
 
 Links between archived pages are relative, so an archive works at any address. A few URLs have to be absolute and carry the site's address: canonical links, Open Graph and Twitter tags, JSON-LD, sitemaps, RSS, `robots.txt`, Ghost's Markdown copies and `llms.txt`, and share links. By default they point at the site URL. To serve the archive somewhere else, give `--target-url`:
@@ -162,7 +170,7 @@ old-post/index.html                                                         a me
 _redirects                                                                  redirect rules (Netlify, Cloudflare Pages)
 _headers                                                                    content types for feeds at directory URLs
 _archive/external/<host>/...                                                copies of files hosted elsewhere
-_archive/pagefind/, _archive/search.js                                      the search index and the script that opens it
+_archive/search/, _archive/search.js                                        the search index, the search dialog and the script that starts it
 _archive/comments/, _archive/comments-replay.js                             saved comments and the script that replays them
 _archive/redirects.json                                                     every redirect, including ones _redirects can't express
 _archive/manifest.json                                                      what was archived, counts, warnings, a checksum per file
@@ -178,7 +186,7 @@ Tools like ArchiveBox, HTTrack or `wget --mirror` see a website as pages and lin
 2. **It handles paid content properly.** By default it keeps Ghost's normal paywall teaser, exactly as an anonymous visitor sees it. As an option, it includes the full text, read through the Admin API, without changing the live site. A generic archiver either captures only the teaser or needs a paying member's login cookies.
 3. **It leaves no broken buttons.** It removes the parts that cannot work without a server: Portal (sign-up and sign-in), member forms, the announcement bar, comment counts, webmention links and Ghost's analytics scripts. Generic archivers keep them, so visitors click "Subscribe" and nothing happens.
 4. **It keeps comments, read-only, looking exactly as they did.** Ghost loads comments in the browser from an API that is gone once the site is static, so generic archivers save an empty comment box. The archiver saves existing comments and replies, plus the exact version of Ghost's comments app the site was using, and replays them from the archive. Comments keep their original look in their own isolated frame, with no way to add new ones. Comments are on by default, can be switched off, and are never included in search results. ([Design](docs/design/comments-replay.md))
-5. **Search keeps working.** It builds a [Pagefind](https://pagefind.app) index of posts and pages and connects it to the theme's existing search button, so search runs with no server.
+5. **Search keeps working.** The theme's own search button opens a [search dialog](https://github.com/synapsmedia/synapsmedia-search) that looks through the full text of posts and pages, tags and authors, in the site's language and with filters. It runs in the visitor's browser with no server. ([How](#search))
 6. **Old links keep working.** Ghost's redirects (read from Ghost with a staff token) become `_redirects` rules for Netlify and Cloudflare Pages, plus a small redirect page at each old URL for hosts that can't read redirect rules.
 7. **It produces a real website, not a snapshot collection.** The output is a folder of files at the site's original URLs, ready to deploy anywhere. Canonical tags, the sitemap, RSS feeds and structured data stay intact, so search rankings survive. ArchiveBox stores snapshots in ID-named folders or WARC files that need a replay tool to view.
 8. **It understands Ghost's URLs.** It skips `/ghost/`, `/members/`, `/p/<uuid>` previews and AMP duplicates. It saves RSS and sitemaps as Ghost served them, includes the sitemap's stylesheet, turns the 404 page into a real `404.html`, and respects Ghost's trailing-slash URLs.
@@ -199,7 +207,7 @@ ArchiveBox and browsertrix capture pages built in the browser (Twitter or Instag
 | Files: theme, images (`srcset`, lazy-loading attributes), CSS `url()`, fonts, downloads | Built   |
 | External files copied under `_archive/external/`                                        | Built   |
 | Removing Portal, member forms and other features that need Ghost                        | Built   |
-| Pagefind search wired to `[data-ghost-search]`                                          | Built   |
+| Full-text search wired to `[data-ghost-search]`                                         | Built   |
 | Redirects: `_redirects`, redirect pages, `redirects.json` in the archive                | Built   |
 | `manifest.json` with checksums                                                          | Built   |
 | Read-only comments, replayed with the site's own comments app                           | Built   |

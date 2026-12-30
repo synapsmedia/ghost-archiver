@@ -96,7 +96,7 @@ comments-ui has no read-only mode. Logged-out visitors always see the "join the 
 
 ## Search
 
-Pagefind indexes only the saved HTML. The comment text lives in JSON files, so comments are never in the search index.
+The search index is built from the posts and pages in Ghost's Content API, which has no comments, so comments are never in it.
 
 ## Removing a comment later
 

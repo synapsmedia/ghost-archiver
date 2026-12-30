@@ -14,13 +14,13 @@ import type { ArchivePath } from './site.js';
  * `https://site/x`, `https:\/\/site\/x` (JSON), `https%3A%2F%2Fsite%2Fx`
  * (share links) and `//site/x`. When the base path changes too
  * (`https://example.com/blog/` to `https://blog.example.net/`), the few
- * root-relative paths are moved as well: `404.html`, `_redirects`,
- * `_headers` and the search script's base URL.
+ * root-relative paths are moved as well: `404.html`, `_redirects` and
+ * `_headers`. Search finds the archive by itself.
  */
 
 /** Files that can contain the site's address. Search index and copies of other sites' files can't. */
 const TEXT_FILE = /\.(html?|xml|xsl|txt|md|json|webmanifest)$|^_redirects$|^_headers$/;
-const SKIPPED_DIRS = ['_archive/pagefind/', '_archive/external/'];
+const SKIPPED_DIRS = ['_archive/search/', '_archive/external/'];
 
 export function isRetargetable(file: ArchivePath): boolean {
   if (SKIPPED_DIRS.some((dir) => file.startsWith(dir))) return false;
@@ -65,21 +65,15 @@ export function basePathRewriter(
     if (file === '_headers') {
       return text.replace(new RegExp(`^${rooted}`, 'gm'), toPath);
     }
-    if (!/\.html?$/.test(file)) return text;
-    let result = text.replace(/(data-base-url=")([^"]*)(")/g, (whole, open, value: string, close) =>
-      value === fromPath ? open + toPath + close : whole,
-    );
-    if (file === '404.html') {
-      result = result
-        .replace(new RegExp(`(\\s(?:href|src|poster|data-src)=["'])${rooted}`, 'g'), `$1${toPath}`)
-        .replace(new RegExp(`(url\\(["']?)${rooted}`, 'g'), `$1${toPath}`)
-        .replace(
-          /(\ssrcset=")([^"]*)(")/g,
-          (_whole, open, value: string, close) =>
-            open + value.replace(new RegExp(`(^|,\\s*)${rooted}`, 'g'), `$1${toPath}`) + close,
-        );
-    }
-    return result;
+    if (file !== '404.html') return text;
+    return text
+      .replace(new RegExp(`(\\s(?:href|src|poster|data-src)=["'])${rooted}`, 'g'), `$1${toPath}`)
+      .replace(new RegExp(`(url\\(["']?)${rooted}`, 'g'), `$1${toPath}`)
+      .replace(
+        /(\ssrcset=")([^"]*)(")/g,
+        (_whole, open, value: string, close) =>
+          open + value.replace(new RegExp(`(^|,\\s*)${rooted}`, 'g'), `$1${toPath}`) + close,
+      );
   };
 }
 

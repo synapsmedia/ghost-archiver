@@ -3,13 +3,14 @@ import type { AnyNode, Comment, Element } from 'domhandler';
 import { REPLAY_SCRIPT_PATH } from './comments.js';
 import { rewriteCss, type LocalizeAsset } from './css.js';
 import { END_MARKER, insertFullContent, type GatedEntry } from './gated.js';
+import { SEARCH_SCRIPT_PATH } from './search.js';
 import { looksLikeFile, pagePath, relativeHref, type ArchivePath, type Site } from './site.js';
 
 /** Scripts and elements that need a running Ghost. They are removed from every page. */
 const DEAD_SELECTORS = [
   'script[data-ghost][data-key]', // Portal: sign-up, sign-in, account
   'script[src^="https://js.stripe.com/"]',
-  'script[data-sodo-search]', // Ghost search, replaced by Pagefind
+  'script[data-sodo-search]', // Ghost search, replaced by our own (search.ts)
   'script[data-announcement-bar]', // fetches /members/api/announcement/
   'script[data-ghost-admin-toolbar]',
   'script[src*="/public/ghost-stats"]',
@@ -113,11 +114,6 @@ export interface ProcessHtmlOptions {
    * served for every missing URL at any depth.
    */
   links?: 'relative' | 'root';
-  /**
-   * The page is a post or a page, so it goes into the search index. Themes
-   * that use Ghost's `{{body_class}}` say so themselves; this covers the rest.
-   */
-  isEntry?: boolean;
   /** Keep Ghost's comments, replayed read-only from the archive. */
   comments?: boolean;
   /** For members-only and paid posts with `--include-gated-content`: the full content. */
@@ -253,8 +249,6 @@ export async function processHtml(
 
   await Promise.all(tasks);
 
-  markForSearch($, options.isEntry === true);
-
   const firstCommentScript = $(COMMENT_SCRIPTS).first();
   if (firstCommentScript.length) {
     // Must run before comments-ui and the count script, which are deferred.
@@ -262,9 +256,7 @@ export async function processHtml(
   }
 
   if (hadSearch) {
-    $('body').append(
-      `<script defer src="${href('_archive/search.js')}" data-base-url="${site.basePath}"></script>`,
-    );
+    $('body').append(`<script type="module" src="${href(SEARCH_SCRIPT_PATH)}"></script>`);
   }
   return { html: $.html(), info };
 }
@@ -360,22 +352,6 @@ function readComments($: cheerio.CheerioAPI, info: PageInfo): void {
     const id = $(el).attr('data-ghost-comment-count');
     if (id) info.commentCountIds.push(id);
   });
-}
-
-/**
- * Only posts and pages go into the search index, and only their article:
- * archives, tag and author listings would just repeat them.
- */
-function markForSearch($: cheerio.CheerioAPI, isEntry: boolean): void {
-  const body = $('body');
-  const classes = (body.attr('class') ?? '').split(/\s+/);
-  if (!isEntry && !classes.includes('post-template') && !classes.includes('page-template')) return;
-  const target = [$('article').first(), $('main').first(), body].find((candidate) => candidate.length > 0)!;
-  target.attr('data-pagefind-body', '');
-  // Bylines, dates and share buttons would otherwise start every search excerpt.
-  target
-    .find('aside, nav, form, footer, button, time, [class*="byline"], [class*="-meta"]')
-    .attr('data-pagefind-ignore', '');
 }
 
 async function rewriteSrcset(

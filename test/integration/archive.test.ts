@@ -3,13 +3,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import { chromium, type Browser } from 'playwright';
 import { archive, silentLogger, type ArchiveResult } from '../../src/index.js';
 import { isRetargetable, retargetArchive } from '../../src/retarget.js';
 import type { PostComments } from '../../src/comments.js';
 import type { Manifest } from '../../src/manifest.js';
+import { searchArchive } from '../helpers/browser.js';
 import {
   REDIRECTS_YAML,
   SITE_URL,
+  makeTurkish,
   seedGhost,
   startGhost,
   type Seeded,
@@ -17,6 +21,7 @@ import {
 } from '../helpers/ghost.js';
 
 let ghost: TestGhost;
+let browser: Browser;
 let seeded: Seeded;
 let result: ArchiveResult;
 let out: string;
@@ -24,7 +29,7 @@ let redirectsFile: string;
 const read = (file: string) => fs.readFile(path.join(out, file), 'utf8');
 
 beforeAll(async () => {
-  ghost = await startGhost();
+  [ghost, browser] = await Promise.all([startGhost(), chromium.launch()]);
   seeded = await seedGhost(ghost.upstream);
   out = await fs.mkdtemp(path.join(os.tmpdir(), 'ghost-archiver-'));
   redirectsFile = `${out}-redirects.yaml`;
@@ -45,6 +50,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await browser?.close();
   await ghost?.container.stop();
   if (out) await fs.rm(out, { recursive: true, force: true });
   if (redirectsFile) await fs.rm(redirectsFile, { force: true });
@@ -138,10 +144,40 @@ describe('archiving a seeded Ghost site', () => {
     expect(result.manifest.redirects.unconverted).toEqual([]);
   });
 
-  it('builds a search index of posts and pages only', async () => {
-    const fragments = await fs.readdir(path.join(out, '_archive/pagefind/fragment'));
-    expect(fragments.length).toBe(seeded.posts.length + 1 + seeded.pages.length + 1);
-    expect(await read('first-post/index.html')).toContain('_archive/search.js');
+  it('indexes every post and page, without members-only text or comments', async () => {
+    expect(result.manifest.stats.searchPages).toBe(seeded.posts.length + 1 + seeded.pages.length + 1);
+    const index = await searchIndexText(out);
+    expect(index).toContain('zeppelin');
+    expect(index).toContain('A public teaser.');
+    expect(index).not.toContain(seeded.secret);
+    for (const text of seeded.comments.texts) expect(index).not.toContain(text);
+  });
+
+  it('searches in the browser, from the archive alone and in any folder', async () => {
+    const visit = await searchArchive(browser, out, {
+      basePath: '/some/folder/',
+      page: 'first-post/',
+      queries: ['zeppelin', 'teaser', 'history', 'paywalled'],
+    });
+    expect(visit.results.zeppelin).toEqual([
+      {
+        title: 'First post',
+        url: '/some/folder/first-post/',
+        image: `/some/folder/${new URL(seeded.imageUrl).pathname.slice(1)}`,
+        visibility: 'public',
+      },
+    ]);
+    expect(visit.results.teaser).toEqual([
+      { title: 'Members only', url: '/some/folder/members-only/', visibility: 'members' },
+    ]);
+    // The tag itself, then its post.
+    expect(visit.results.history!.map(({ url }) => url)).toEqual([
+      '/some/folder/tag/history/',
+      '/some/folder/first-post/',
+    ]);
+    expect(visit.results.paywalled).toEqual([]);
+    expect(visit.external).toEqual([]);
+    expect(visit.missing).toEqual([]);
   });
 
   it('saves comments for read-only replay, in every sort order Ghost offers', async () => {
@@ -293,7 +329,6 @@ describe('archiving with an Admin API key and --include-gated-content', () => {
   it('points absolute URLs at the target URL, and moves root-relative paths to its base path', async () => {
     const html = await readGated('members-only/index.html');
     expect(html).toContain(`<link rel="canonical" href="${TARGET_URL}members-only/">`);
-    expect(html).toContain('data-base-url="/blog/"');
     expect(await readGated('sitemap-posts.xml')).toContain(`<loc>${TARGET_URL}first-post/</loc>`);
     expect(await readGated('404.html')).toMatch(/href="\/blog\/"/);
     expect(await readGated('404.html')).toMatch(/href="\/blog\/public\/ghost\.css/);
@@ -311,7 +346,6 @@ describe('archiving with an Admin API key and --include-gated-content', () => {
     expect(moved).toMatchObject({ from: TARGET_URL, to: 'https://archive-test.synaps.example/' });
     const html = await readGated('members-only/index.html');
     expect(html).toContain('<link rel="canonical" href="https://archive-test.synaps.example/members-only/">');
-    expect(html).toContain('data-base-url="/"');
     expect(await readGated('404.html')).toMatch(/href="\/public\/ghost\.css/);
     expect(await readGated('_redirects')).toContain('/old-post/ /first-post/ 301');
     expect(await textFilesMentioning(gatedOut, '//archive.example/blog')).toEqual([]);
@@ -323,7 +357,28 @@ describe('archiving with an Admin API key and --include-gated-content', () => {
       expect(createHash('sha256').update(data).digest('hex'), file.path).toBe(file.sha256);
     }
   });
+
+  it('finds paid text in search, also after the move', async () => {
+    const { results, missing } = await searchArchive(browser, gatedOut, {
+      page: 'members-only/',
+      queries: ['paywalled'],
+    });
+    // Public: everyone can read it here, so no members-only badge.
+    expect(results.paywalled).toEqual([
+      { title: 'Members only', url: '/members-only/', visibility: 'public' },
+    ]);
+    expect(missing).toEqual([]);
+  });
 });
+
+/** Everything in the search index that holds text, unpacked. */
+async function searchIndexText(dir: string): Promise<string> {
+  const files = (await allFiles(path.join(dir, '_archive/search/index'))).filter((file) =>
+    file.includes(`${path.sep}fragment${path.sep}`),
+  );
+  const texts = await Promise.all(files.map(async (file) => gunzipSync(await fs.readFile(file)).toString()));
+  return texts.join('\n');
+}
 
 /**
  * Text files that still contain `needle`, other than the search index, copies
@@ -430,6 +485,41 @@ describe('archiving with a local copy of the content folder', () => {
         fs.access(path.join(out, 'content/images/unused/never-linked.png')),
       ).resolves.toBeUndefined();
       await expect(fs.access(path.join(out, 'content/settings/routes.yaml'))).rejects.toThrow();
+    } finally {
+      await fs.rm(out, { recursive: true, force: true });
+    }
+  });
+});
+
+// Last, because it changes the site.
+describe('archiving a Turkish site', () => {
+  it("has search in the site's language, with or without Turkish letters", async () => {
+    await makeTurkish(ghost.upstream);
+    const out = await fs.mkdtemp(path.join(os.tmpdir(), 'ghost-archiver-turkish-'));
+    try {
+      await archive({
+        siteUrl: new URL(SITE_URL),
+        ghostUrl: new URL(ghost.upstream),
+        outDir: out,
+        concurrency: 4,
+        localizeExternalAssets: false,
+        comments: false,
+        includeGatedContent: false,
+        themeFiles: false,
+        includeAllUploads: false,
+        requestTimeoutMs: 30_000,
+      });
+      const { placeholder, results } = await searchArchive(browser, out, {
+        page: '',
+        queries: ['yurtdisinda', 'YURTDIŞINDA', 'gocmen', 'ilik'],
+      });
+      expect(placeholder).toMatch(/ara/i);
+      for (const [query, items] of Object.entries(results)) {
+        expect(
+          items.map(({ url }) => url),
+          query,
+        ).toEqual(['/yurtdisinda-yasam/']);
+      }
     } finally {
       await fs.rm(out, { recursive: true, force: true });
     }

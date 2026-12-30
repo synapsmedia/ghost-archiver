@@ -52,5 +52,5 @@ for file in index.html 404.html rss/index.html sitemap.xml _archive/manifest.jso
   [ -f "$OUT/$file" ] || { echo "missing $file"; exit 1; }
 done
 grep -q 'portal.min.js' "$OUT/index.html" && { echo "Portal script left in index.html"; exit 1; }
-[ -n "$(find "$OUT/_archive/pagefind/fragment" -type f -print -quit)" ] || { echo "empty search index"; exit 1; }
+[ -n "$(find "$OUT/_archive/search/index" -path '*/fragment/*' -type f -print -quit)" ] || { echo "empty search index"; exit 1; }
 echo "smoke test passed"

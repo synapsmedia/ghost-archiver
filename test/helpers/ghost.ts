@@ -22,6 +22,8 @@ export async function startGhost(): Promise<TestGhost> {
     .withEnvironment({
       NODE_ENV: 'development',
       url: SITE_URL,
+      // Logging in a second time would need a code from an email.
+      security__staffDeviceVerification: 'false',
       database__client: 'sqlite3',
       database__connection__filename: '/var/lib/ghost/content/data/ghost.db',
     })
@@ -164,6 +166,23 @@ export async function seedGhost(upstream: string): Promise<Seeded> {
     adminApiKey: adminKey.secret,
     staffToken: token.secret.includes(':') ? token.secret : `${token.id}:${token.secret}`,
   };
+}
+
+/** Turns the seeded site into a Turkish one, with a post that has the letters search engines trip over. */
+export async function makeTurkish(upstream: string): Promise<void> {
+  const admin = new AdminClient(upstream);
+  await admin.login();
+  await admin.request('PUT', 'settings/', { settings: [{ key: 'locale', value: 'tr' }] });
+  await admin.request('POST', 'posts/?source=html', {
+    posts: [
+      {
+        title: 'Yurtdışında yaşam',
+        slug: 'yurtdisinda-yasam',
+        status: 'published',
+        html: '<p>Göçmenler ılık bir akşamda buluştu.</p>',
+      },
+    ],
+  });
 }
 
 class AdminClient {
