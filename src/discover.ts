@@ -64,9 +64,16 @@ export function contentApiBase(site: Site, apiUrl?: string): URL {
 export type ExpectedContent = Record<ContentResource, URL[]>;
 
 /**
+ * Whether this is the address Ghost gives something that has no page of its own, such as the
+ * authors of a site whose routes have no author taxonomy.
+ */
+const isNoPage = (site: Site, url: URL) => site.relPath(url).replace(/\/$/, '') === '404';
+
+/**
  * Lists every post, page, tag and author through the Content API, so the
  * archive can be checked for completeness. Tags and authors without posts
- * have no page in Ghost and are left out.
+ * have no page in Ghost and are left out, and so is anything Ghost says has
+ * no page.
  */
 export async function readContentApi(
   site: Site,
@@ -101,7 +108,8 @@ export async function readContentApi(
       for (const item of items) {
         if (!item.url || (counted && !item.count?.posts)) continue;
         const itemUrl = site.resolve(item.url, site.url);
-        if (itemUrl && site.isInternal(itemUrl)) expected[resource].push(itemUrl);
+        if (!itemUrl || !site.isInternal(itemUrl) || isNoPage(site, itemUrl)) continue;
+        expected[resource].push(itemUrl);
       }
       if (!body.meta?.pagination?.next) break;
     }
